@@ -88,13 +88,9 @@ def _():
         "https://raw.githubusercontent.com/umsi-data-science/data/main/"
         "credit_default.csv"
     )
-    # Pass this to .rename(columns=...) when you load the file.
     RENAME = {"PAY_0": "PAY_1", "default payment next month": "default"}
-    # The maximum depths to cross-validate in 3.1. None sets no maximum.
     DEPTHS = [2, 3, 4, 5, 6, 8, 10, None]
-    # The values of min_samples_leaf to cross-validate in 3.2.
     LEAF_SIZES = [1, 5, 10, 20, 50, 100]
-    # The thresholds to compare in 4.1.
     THRESHOLDS = [0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50]
     return DATA_URL, DEPTHS, LEAF_SIZES, RENAME, THRESHOLDS
 
@@ -112,9 +108,6 @@ def _(mo):
 
 @app.cell
 def _(DATA_URL, RENAME, pd):
-    # Load DATA_URL into `credit`, renaming the columns with RENAME. Show how many
-    # card holders defaulted, and compute the accuracy of predicting no default
-    # for every card holder.
     credit = pd.read_csv(DATA_URL).rename(columns=RENAME)
     baseline = float((credit["default"] == 0).mean())
     credit["default"].value_counts().rename("card holders"), baseline
@@ -142,8 +135,6 @@ def _(mo):
 
 @app.cell
 def _(credit, pd):
-    # Show how many card holders have each value of EDUCATION, MARRIAGE and PAY_1,
-    # with the share of each value who defaulted.
     code_counts = {
         _column: credit.groupby(_column)["default"].agg(card_holders="size", default_rate="mean")
         for _column in ["EDUCATION", "MARRIAGE", "PAY_1"]
@@ -199,9 +190,6 @@ def _(code_counts, mo):
 
 @app.cell
 def _(credit):
-    # Apply your decisions to a copy of `credit`, and use `credit_clean` from here
-    # on. A variable can be defined in only one cell, so `credit` itself stays as
-    # loaded.
     credit_clean = credit.copy()
     credit_clean["EDUCATION"] = credit_clean["EDUCATION"].replace({0: 4, 5: 4, 6: 4})
     credit_clean["MARRIAGE"] = credit_clean["MARRIAGE"].replace({0: 3})
@@ -245,8 +233,6 @@ def _(mo):
 
 @app.cell
 def _(credit_clean, train_test_split):
-    # Split `credit_clean`, putting a quarter of the card holders in the test set,
-    # stratified by `default`, with random_state=618.
     train_credit, test_credit = train_test_split(
         credit_clean, test_size=0.25, stratify=credit_clean["default"], random_state=618)
     len(train_credit), len(test_credit)
@@ -269,9 +255,6 @@ def _(
     make_pipeline,
     train_credit,
 ):
-    # Cross-validate a pipeline of StandardScaler and LogisticRegression with five
-    # folds on the training set, scoring by accuracy and by AUC ("roc_auc"). Use
-    # every column except ID and default as a feature.
     ALL_FEATURES = [_c for _c in train_credit.columns if _c not in ("ID", "default")]
     _scores = cross_validate(
         make_pipeline(StandardScaler(), LogisticRegression()),
@@ -325,8 +308,6 @@ def _(
     make_pipeline,
     train_credit,
 ):
-    # Cross-validate the same pipeline without SEX, MARRIAGE and AGE, scoring by
-    # AUC. Then set FEATURES_USED to the list of features you will use from here on.
     _without = [_c for _c in ALL_FEATURES if _c not in ("SEX", "MARRIAGE", "AGE")]
     logistic_auc_without = float(cross_val_score(
         make_pipeline(StandardScaler(), LogisticRegression()),
@@ -430,9 +411,6 @@ def _(
     pd,
     train_credit,
 ):
-    # Cross-validate a DecisionTreeClassifier with random_state=618 on
-    # FEATURES_USED, with five folds and scoring by AUC, for every depth in DEPTHS.
-    # Store the mean AUC for each depth in `depth_table`, in the order of DEPTHS.
     _rows = []
     for _depth in DEPTHS:
         _scores = cross_val_score(
@@ -448,7 +426,6 @@ def _(
 
 @app.cell
 def _(depth_table, plt):
-    # Plot the mean AUC against the depth.
     _fig, _ax = plt.subplots(figsize=(7, 3.5))
     _labels = [str(_d) for _d in depth_table.index]
     _ax.plot(_labels, depth_table["mean AUC"], marker="o", color="black")
@@ -498,9 +475,6 @@ def _(
     pd,
     train_credit,
 ):
-    # Cross-validate a RandomForestClassifier with n_estimators=300,
-    # random_state=618 and n_jobs=-1, with five folds and scoring by AUC, for every
-    # value of min_samples_leaf in LEAF_SIZES. Each value takes a few seconds.
     _rows = []
     for _leaf in LEAF_SIZES:
         _forest = RandomForestClassifier(n_estimators=300, min_samples_leaf=_leaf,
@@ -580,7 +554,6 @@ def _(
     make_pipeline,
 ):
     def make_model(name):
-        """A fresh, unfitted copy of one of the three candidate models."""
         if name == "logistic regression":
             return make_pipeline(StandardScaler(), LogisticRegression())
         if name == "decision tree":
@@ -606,10 +579,6 @@ def _(
     roc_auc_score,
     train_credit,
 ):
-    # Use cross_val_predict with five folds and method="predict_proba" to get the
-    # cross-validated probability of default from each of the three models. Plot
-    # the three ROC curves on one figure, and show the three AUCs in one table.
-    # Store the probabilities from the model you choose in `chosen_probabilities`.
     cv_probabilities = {
         _name: cross_val_predict(make_model(_name), train_credit[FEATURES_USED],
                                  train_credit["default"], cv=5,
@@ -725,10 +694,6 @@ def _(
     recall_score,
     train_credit,
 ):
-    # For every threshold in THRESHOLDS, compute from `chosen_probabilities` the
-    # share of training card holders called, and the precision and recall of
-    # calling them. Make `threshold_table` a DataFrame indexed by threshold, with
-    # the columns "called", "precision" and "recall".
     _y = train_credit["default"]
     _rows = []
     for _threshold in THRESHOLDS:
@@ -738,8 +703,6 @@ def _(
                       "precision": precision_score(_y, _called),
                       "recall": recall_score(_y, _called)})
     threshold_table = pd.DataFrame(_rows).set_index("threshold")
-    # The lowest threshold, which calls the most people and so finds the most
-    # defaulters, among those that call at most 20% of card holders.
     chosen_threshold = float(threshold_table.index[threshold_table["called"] <= 0.20].min())
     threshold_table.round(3), chosen_threshold
     return chosen_threshold, threshold_table
@@ -792,10 +755,6 @@ def _(
     test_credit,
     train_credit,
 ):
-    # Fit your chosen model to all the training card holders, and compute on the
-    # test card holders its AUC, and the share called, the precision and the
-    # recall at `chosen_threshold`. Make `test_results` a dict with the keys
-    # "auc", "called", "precision" and "recall".
     final_model = make_model(chosen_model_name)
     final_model.fit(train_credit[FEATURES_USED], train_credit["default"])
     _test_p = final_model.predict_proba(test_credit[FEATURES_USED])[:, 1]
